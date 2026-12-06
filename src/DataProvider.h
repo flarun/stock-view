@@ -4,6 +4,7 @@
 #include <mutex>
 #include <iostream>
 #include <vector>
+#include <memory>
 #include <curl/curl.h>
 #include <nlohmann/json.hpp>
 
@@ -102,7 +103,8 @@ public:
 
     std::string response;
     std::string url = "https://finnhub.io/api/v1/stock/candle?symbol=" + symbol + "&resolution=" + resolution + "&from=" + std::to_string(fromTime) + "&to=" + std::to_string(toTime) + "&token=" + apiKey;
-    Perform(url, response);
+    if (!Perform(url, response))
+      return chunk;
 
     try
     {
@@ -133,24 +135,32 @@ private:
   // Shared GET helper: always cleans up the curl handle
   bool Perform(const std::string &url, std::string &response)
   {
-    CURL *curl = curl_easy_init();
+    std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(), &curl_easy_cleanup);
     if (!curl)
       return false;
 
-    curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteCallback);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
-    curl_easy_setopt(curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(curl.get(), CURLOPT_URL, url.c_str());
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEFUNCTION, WriteCallback);
+    curl_easy_setopt(curl.get(), CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, 1L);
     // Use the OS certificate store (fixes SSL failures on Windows) without disabling verification
-    curl_easy_setopt(curl, CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
-    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl.get(), CURLOPT_SSL_OPTIONS, CURLSSLOPT_NATIVE_CA);
+    curl_easy_setopt(curl.get(), CURLOPT_CONNECTTIMEOUT, 8L);
+    curl_easy_setopt(curl.get(), CURLOPT_TIMEOUT, 15L);
+    curl_easy_setopt(curl.get(), CURLOPT_NOSIGNAL, 1L);
 
-    CURLcode res = curl_easy_perform(curl);
-    curl_easy_cleanup(curl);
+    const CURLcode res = curl_easy_perform(curl.get());
+    long responseCode = 0;
+    curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &responseCode);
 
     if (res != CURLE_OK)
     {
       Logger::GetInstance().Log(std::string("[ERROR] CURL Network failure: ") + curl_easy_strerror(res));
+      return false;
+    }
+    if (responseCode < 200 || responseCode >= 300)
+    {
+      Logger::GetInstance().Log("[ERROR] Finnhub returned HTTP status " + std::to_string(responseCode) + ".");
       return false;
     }
     return true;

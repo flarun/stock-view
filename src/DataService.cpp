@@ -1,5 +1,6 @@
 #include "DataService.h"
 #include "Logger.h"
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 DataService::DataService(StockModel &model, std::shared_ptr<IDataProvider> provider)
@@ -53,7 +54,9 @@ void DataService::Start()
                                 m_model.AddPrice(sym, price, time);
                         }
                     }
-                } catch(...) {}
+                } catch (const std::exception &e) {
+                    Logger::GetInstance().Log(std::string("[WEBSOCKET ERROR] Invalid trade message: ") + e.what());
+                }
             } else if (msg->type == ix::WebSocketMessageType::Error) {
                 Logger::GetInstance().Log("[WEBSOCKET ERROR] " + msg->errorInfo.reason);
             } });
@@ -142,15 +145,17 @@ void DataService::WorkerLoop()
         long long fromTime = toTime - (86400 * 7);
 
         HistoryChunk chunk = m_provider->FetchHistory(task.symbol, fromTime, toTime, res);
-        if (!chunk.prices.empty())
+        if (!IsActive(task.symbol))
+          continue;
+
+        if (!chunk.prices.empty() && !chunk.timestamps.empty())
         {
           m_model.SetApiError(false);
-          for (size_t i = 0; i < chunk.prices.size() && i < chunk.timestamps.size(); ++i)
-          {
-            if (IsActive(task.symbol))
-              m_model.AddPrice(task.symbol, chunk.prices[i], chunk.timestamps[i]);
-          }
-          Logger::GetInstance().Log("[SYSTEM] Loaded " + std::to_string(chunk.prices.size()) + " historical points.");
+          const size_t pointCount = std::min(chunk.prices.size(), chunk.timestamps.size());
+          m_model.AddHistory(task.symbol, chunk.prices, chunk.timestamps);
+          if (chunk.prices.size() != chunk.timestamps.size())
+            Logger::GetInstance().Log("[WARNING] Discarded mismatched history data for " + task.symbol + ".");
+          Logger::GetInstance().Log("[SYSTEM] Loaded " + std::to_string(pointCount) + " historical points.");
         }
         else
         {

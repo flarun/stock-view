@@ -1,32 +1,98 @@
 #include "StockModel.h"
 #include <algorithm> // Required for std::max and std::min
 #include <cmath>     // Required for std::floor
+#include <utility>
+
+namespace
+{
+constexpr double BUCKET_SIZE = 5.0;
+
+void RebuildCandles(StockData &data)
+{
+  data.candles.clear();
+  for (size_t i = 0; i < data.prices.size() && i < data.timeAxis.size(); ++i)
+  {
+    const double price = data.prices[i];
+    const double bucketStart = std::floor(data.timeAxis[i] / BUCKET_SIZE) * BUCKET_SIZE;
+    if (data.candles.empty() || bucketStart > data.candles.back().time)
+    {
+      data.candles.push_back({bucketStart, price, price, price, price});
+    }
+    else
+    {
+      auto &candle = data.candles.back();
+      candle.high = std::max(candle.high, price);
+      candle.low = std::min(candle.low, price);
+      candle.close = price;
+    }
+  }
+}
+}
 
 void StockModel::AddPrice(const std::string &symbol, double price, double time)
 {
   std::lock_guard<std::mutex> lock(m_mutex);
 
-  // 1. Keep storing the raw lines
   auto &data = m_stocks[symbol];
   data.symbol = symbol;
-  data.prices.push_back(price);
-  data.timeAxis.push_back(time);
-
-  // 2. Aggregate the OHLC Candlestick data into fixed time buckets
-  constexpr double BUCKET_SIZE = 5.0;
-  double bucketStart = std::floor(time / BUCKET_SIZE) * BUCKET_SIZE;
-
-  if (data.candles.empty() || bucketStart > data.candles.back().time)
+  if (data.timeAxis.empty() || time >= data.timeAxis.back())
   {
-    data.candles.push_back({bucketStart, price, price, price, price});
+    data.prices.push_back(price);
+    data.timeAxis.push_back(time);
+    const double bucketStart = std::floor(time / BUCKET_SIZE) * BUCKET_SIZE;
+    if (data.candles.empty() || bucketStart > data.candles.back().time)
+    {
+      data.candles.push_back({bucketStart, price, price, price, price});
+    }
+    else
+    {
+      auto &candle = data.candles.back();
+      candle.high = std::max(candle.high, price);
+      candle.low = std::min(candle.low, price);
+      candle.close = price;
+    }
   }
   else
   {
-    auto &last = data.candles.back();
-    last.high = std::max(last.high, price);
-    last.low = std::min(last.low, price);
-    last.close = price;
+    const auto position = std::upper_bound(data.timeAxis.begin(), data.timeAxis.end(), time);
+    const auto index = static_cast<size_t>(position - data.timeAxis.begin());
+    data.timeAxis.insert(position, time);
+    data.prices.insert(data.prices.begin() + index, price);
+    RebuildCandles(data);
   }
+}
+
+void StockModel::AddHistory(const std::string &symbol, const std::vector<double> &prices, const std::vector<double> &times)
+{
+  const size_t historySize = std::min(prices.size(), times.size());
+  if (historySize == 0)
+    return;
+
+  std::lock_guard<std::mutex> lock(m_mutex);
+  auto &data = m_stocks[symbol];
+  data.symbol = symbol;
+
+  std::vector<std::pair<double, double>> points;
+  const size_t existingSize = std::min(data.prices.size(), data.timeAxis.size());
+  points.reserve(existingSize + historySize);
+  for (size_t i = 0; i < existingSize; ++i)
+    points.emplace_back(data.timeAxis[i], data.prices[i]);
+  for (size_t i = 0; i < historySize; ++i)
+    points.emplace_back(times[i], prices[i]);
+
+  std::stable_sort(points.begin(), points.end(), [](const auto &left, const auto &right)
+                   { return left.first < right.first; });
+
+  data.timeAxis.clear();
+  data.prices.clear();
+  data.timeAxis.reserve(points.size());
+  data.prices.reserve(points.size());
+  for (const auto &[time, pointPrice] : points)
+  {
+    data.timeAxis.push_back(time);
+    data.prices.push_back(pointPrice);
+  }
+  RebuildCandles(data);
 }
 
 std::unordered_map<std::string, StockData> StockModel::GetStocks() const

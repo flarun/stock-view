@@ -14,6 +14,7 @@ A lightweight, high-performance cross-platform real-time stock terminal built in
 - **Modern Typography & Theming:** High-resolution anti-aliased font rendering using `Roboto-Regular.ttf` paired with a multi-theme engine supporting Dark, Light, Classic, and a custom Nord palette.
 - **Modular Indicators:** Extensible quantitative engine allowing users to stack, color-code, and customize technical indicators (like SMA) directly on charts.
 - **Advanced Charting:** Interactive ImPlot graphs with pan, zoom, time-axis scaling, and multi-mode rendering (Line & Candlestick).
+- **Consistent Timeline:** Historical points are merged with live trades in timestamp order, keeping charts and candles correct during startup backfills.
 - **Live System Console:** Real-time observability into network requests and system events with automatic scrolling.
 
 ## Tech Stack

@@ -34,7 +34,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libgl1-mesa-dev pkg-config ninja-build autoconf autoconf-archive automake libtool
+          sudo apt-get install -y libx11-dev libxcursor-dev libxi-dev libxrandr-dev libxinerama-dev libgl1-mesa-dev libsecret-1-dev pkg-config ninja-build autoconf autoconf-archive automake libtool
 
       - name: Configure CMake
         shell: bash

@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(stock_view)
-set(APP_VERSION "0.1.6-beta")
+set(APP_VERSION "0.1.7-beta")
+include(CTest)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -128,3 +129,12 @@ else()
 endif()
 
 include(CPack)
+
+if(BUILD_TESTING)
+    add_executable(stock_model_tests
+        tests/StockModelTests.cpp
+        src/StockModel.cpp
+    )
+    target_include_directories(stock_model_tests PRIVATE src)
+    add_test(NAME stock_model_tests COMMAND stock_model_tests)
+endif()

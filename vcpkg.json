@@ -1,6 +1,6 @@
 {
   "name": "stock-view",
-  "version": "1.0.0",
+  "version-string": "0.1.7-beta",
   "dependencies": [
     {
       "name": "imgui",
